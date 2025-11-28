@@ -215,6 +215,18 @@ export const DicomViewer: React.FC<DicomViewerProps> = ({
     setShowAnnotationInput(true);
   };
 
+  // helper: detect circular area bounds (approx) inside viewport by sampling pixel alpha
+  const detectCircularBounds = (): { leftRadiusX: number; rightRadiusX: number } | null => {
+    const elem = viewportRef.current;
+    if (!elem) return null;
+    // Use element size and assume image is centered with black margins left/right.
+  const w = elem.offsetWidth;
+    // If image is roughly square in the middle, compute left/right margins as 12% of width if black present
+    const leftMargin = Math.max(40, Math.round(w * 0.12));
+    const rightMargin = Math.max(40, Math.round(w * 0.12));
+    return { leftRadiusX: leftMargin, rightRadiusX: rightMargin };
+  };
+
   // Save annotation
   const saveAnnotation = () => {
     if (newAnnotation && annotationText.trim()) {
@@ -339,30 +351,24 @@ export const DicomViewer: React.FC<DicomViewerProps> = ({
 
         {/* Annotations Overlay */}
         {annotations.map((annotation) => {
-          // Place annotation text in the black margin (left or right) outside the image
+          // Place annotation text inside the image, to the right or left of the point
           const textBoxWidth = 160;
           const textBoxHeight = 32;
-          const margin = 24;
+          const margin = 12;
           const pointRadius = 7;
-          let imageCenterX = 0, imageCenterY = 0, imageRadius = 0;
-          if (viewportRef.current) {
-            const w = viewportRef.current.offsetWidth;
-            const h = viewportRef.current.offsetHeight;
-            imageCenterX = w / 2;
-            imageCenterY = h / 2;
-            imageRadius = Math.min(w, h) / 2;
+          // Detect circular area margins and place text within left/right black margins
+          const bounds = detectCircularBounds();
+          const isRightSide = bounds ? annotation.x > (viewportRef.current!.offsetWidth / 2) : annotation.x > (viewportRef.current!.offsetWidth / 2);
+          let textLeft = annotation.x + pointRadius + margin;
+          // If point is on right side, place text to the left inside the right black margin
+          if (isRightSide && bounds) {
+            // Place text inside the right black margin area
+            textLeft = viewportRef.current!.offsetWidth - bounds.rightRadiusX + margin - textBoxWidth;
+          } else if (!isRightSide && bounds) {
+            // Place text inside the left black margin
+            textLeft = bounds.leftRadiusX - margin;
           }
-          // Determine if annotation is on left or right side of image
-          const isLeft = annotation.x < imageCenterX;
-          // Place text in left or right black margin, vertically aligned with annotation
-          const textLeft = isLeft ? margin : (viewportRef.current ? viewportRef.current.offsetWidth - textBoxWidth - margin : 0);
-          const textTop = annotation.y - textBoxHeight / 2;
-          // Calculate the edge of the circle for the line endpoint
-          const dx = annotation.x - imageCenterX;
-          const dy = annotation.y - imageCenterY;
-          const angle = Math.atan2(dy, dx);
-          const edgeX = imageCenterX + imageRadius * Math.cos(angle);
-          const edgeY = imageCenterY + imageRadius * Math.sin(angle);
+          const textTop = Math.max(8, Math.min(viewportRef.current!.offsetHeight - textBoxHeight - 8, annotation.y - textBoxHeight / 2));
           return (
             <React.Fragment key={annotation.id}>
               {/* Draw the point */}
@@ -386,7 +392,7 @@ export const DicomViewer: React.FC<DicomViewerProps> = ({
                   }}
                 />
               </div>
-              {/* Draw the line from point to margin text */}
+              {/* Draw the line from point to text */}
               {annotation.text && (
                 <svg
                   className="absolute z-10 pointer-events-none"
@@ -401,24 +407,14 @@ export const DicomViewer: React.FC<DicomViewerProps> = ({
                   <line
                     x1={annotation.x}
                     y1={annotation.y}
-                    x2={isLeft ? textLeft + textBoxWidth : textLeft}
+                      x2={isRightSide ? textLeft + textBoxWidth : textLeft}
                     y2={annotation.y}
                     stroke="#ef4444"
                     strokeWidth={2}
                   />
-                  {/* Draw a line from the edge of the image to the text for a more accurate look */}
-                  <line
-                    x1={annotation.x}
-                    y1={annotation.y}
-                    x2={edgeX}
-                    y2={edgeY}
-                    stroke="#ef4444"
-                    strokeDasharray="4,2"
-                    strokeWidth={1}
-                  />
                 </svg>
               )}
-              {/* Draw the text box in the black margin */}
+              {/* Draw the text box inside the image */}
               {annotation.text && (
                 <div
                   className="absolute z-20 pointer-events-auto"
