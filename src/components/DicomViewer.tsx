@@ -339,12 +339,30 @@ export const DicomViewer: React.FC<DicomViewerProps> = ({
 
         {/* Annotations Overlay */}
         {annotations.map((annotation) => {
-          // Calculate where to place the annotation text (outside the image, right side)
+          // Place annotation text in the black margin (left or right) outside the image
           const textBoxWidth = 160;
           const textBoxHeight = 32;
-          const margin = 16;
+          const margin = 24;
           const pointRadius = 7;
+          let imageCenterX = 0, imageCenterY = 0, imageRadius = 0;
+          if (viewportRef.current) {
+            const w = viewportRef.current.offsetWidth;
+            const h = viewportRef.current.offsetHeight;
+            imageCenterX = w / 2;
+            imageCenterY = h / 2;
+            imageRadius = Math.min(w, h) / 2;
+          }
+          // Determine if annotation is on left or right side of image
+          const isLeft = annotation.x < imageCenterX;
+          // Place text in left or right black margin, vertically aligned with annotation
+          const textLeft = isLeft ? margin : (viewportRef.current ? viewportRef.current.offsetWidth - textBoxWidth - margin : 0);
           const textTop = annotation.y - textBoxHeight / 2;
+          // Calculate the edge of the circle for the line endpoint
+          const dx = annotation.x - imageCenterX;
+          const dy = annotation.y - imageCenterY;
+          const angle = Math.atan2(dy, dx);
+          const edgeX = imageCenterX + imageRadius * Math.cos(angle);
+          const edgeY = imageCenterY + imageRadius * Math.sin(angle);
           return (
             <React.Fragment key={annotation.id}>
               {/* Draw the point */}
@@ -362,13 +380,13 @@ export const DicomViewer: React.FC<DicomViewerProps> = ({
                     width: pointRadius * 2,
                     height: pointRadius * 2,
                     borderRadius: '50%',
-                    background: '#ef4444', // Tailwind red-500
+                    background: '#ef4444',
                     border: '2px solid #fff',
                     boxShadow: '0 0 6px #ef4444',
                   }}
                 />
               </div>
-              {/* Draw the line from point to text */}
+              {/* Draw the line from point to margin text */}
               {annotation.text && (
                 <svg
                   className="absolute z-10 pointer-events-none"
@@ -383,27 +401,33 @@ export const DicomViewer: React.FC<DicomViewerProps> = ({
                   <line
                     x1={annotation.x}
                     y1={annotation.y}
-                    x2={viewportRef.current ? viewportRef.current.offsetWidth + margin : annotation.x + margin}
+                    x2={isLeft ? textLeft + textBoxWidth : textLeft}
                     y2={annotation.y}
                     stroke="#ef4444"
                     strokeWidth={2}
                   />
+                  {/* Draw a line from the edge of the image to the text for a more accurate look */}
+                  <line
+                    x1={annotation.x}
+                    y1={annotation.y}
+                    x2={edgeX}
+                    y2={edgeY}
+                    stroke="#ef4444"
+                    strokeDasharray="4,2"
+                    strokeWidth={1}
+                  />
                 </svg>
               )}
-              {/* Draw the text box outside the image */}
+              {/* Draw the text box in the black margin */}
               {annotation.text && (
                 <div
-                  className="fixed z-20 pointer-events-auto"
+                  className="absolute z-20 pointer-events-auto"
                   style={{
-                    left: viewportRef.current
-                      ? viewportRef.current.getBoundingClientRect().right + margin
-                      : annotation.x + margin,
-                    top: viewportRef.current
-                      ? viewportRef.current.getBoundingClientRect().top + textTop
-                      : annotation.y - textBoxHeight / 2,
+                    left: textLeft,
+                    top: textTop,
                     minWidth: textBoxWidth,
                     maxWidth: 240,
-                    background: 'rgba(30,41,59,0.95)', // Tailwind slate-800
+                    background: 'rgba(30,41,59,0.95)',
                     color: '#fff',
                     fontSize: 14,
                     padding: '6px 12px',
