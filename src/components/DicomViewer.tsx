@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as cornerstone from 'cornerstone-core';
 import * as cornerstoneWADOImageLoader from 'cornerstone-wado-image-loader';
 import * as dicomParser from 'dicom-parser';
-import { ZoomIn, ZoomOut, Maximize2, MapPin } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
 
 // Types
 export interface Annotation {
@@ -338,25 +338,86 @@ export const DicomViewer: React.FC<DicomViewerProps> = ({
         />
 
         {/* Annotations Overlay */}
-        {annotations.map((annotation) => (
-          <div
-            key={annotation.id}
-            className="absolute z-10 pointer-events-none"
-            style={{
-              left: annotation.x - 12,
-              top: annotation.y - 12,
-            }}
-          >
-            <div className="relative">
-              <MapPin className="w-6 h-6 text-red-500 drop-shadow-lg" />
+        {annotations.map((annotation) => {
+          // Calculate where to place the annotation text (outside the image, right side)
+          const textBoxWidth = 160;
+          const textBoxHeight = 32;
+          const margin = 16;
+          const pointRadius = 7;
+          const textTop = annotation.y - textBoxHeight / 2;
+          return (
+            <React.Fragment key={annotation.id}>
+              {/* Draw the point */}
+              <div
+                className="absolute z-10 pointer-events-none"
+                style={{
+                  left: annotation.x - pointRadius,
+                  top: annotation.y - pointRadius,
+                  width: pointRadius * 2,
+                  height: pointRadius * 2,
+                }}
+              >
+                <div
+                  style={{
+                    width: pointRadius * 2,
+                    height: pointRadius * 2,
+                    borderRadius: '50%',
+                    background: '#ef4444', // Tailwind red-500
+                    border: '2px solid #fff',
+                    boxShadow: '0 0 6px #ef4444',
+                  }}
+                />
+              </div>
+              {/* Draw the line from point to text */}
               {annotation.text && (
-                <div className="absolute top-6 left-1/2 transform -translate-x-1/2 bg-black/80 text-white text-xs px-2 py-1 rounded whitespace-nowrap max-w-32 truncate">
+                <svg
+                  className="absolute z-10 pointer-events-none"
+                  style={{
+                    left: 0,
+                    top: 0,
+                    width: '100%',
+                    height: '100%',
+                    overflow: 'visible',
+                  }}
+                >
+                  <line
+                    x1={annotation.x}
+                    y1={annotation.y}
+                    x2={viewportRef.current ? viewportRef.current.offsetWidth + margin : annotation.x + margin}
+                    y2={annotation.y}
+                    stroke="#ef4444"
+                    strokeWidth={2}
+                  />
+                </svg>
+              )}
+              {/* Draw the text box outside the image */}
+              {annotation.text && (
+                <div
+                  className="fixed z-20 pointer-events-auto"
+                  style={{
+                    left: viewportRef.current
+                      ? viewportRef.current.getBoundingClientRect().right + margin
+                      : annotation.x + margin,
+                    top: viewportRef.current
+                      ? viewportRef.current.getBoundingClientRect().top + textTop
+                      : annotation.y - textBoxHeight / 2,
+                    minWidth: textBoxWidth,
+                    maxWidth: 240,
+                    background: 'rgba(30,41,59,0.95)', // Tailwind slate-800
+                    color: '#fff',
+                    fontSize: 14,
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
                   {annotation.text}
                 </div>
               )}
-            </div>
-          </div>
-        ))}
+            </React.Fragment>
+          );
+        })}
 
         {/* Loading overlay */}
         {isLoading && (
